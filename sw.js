@@ -1,7 +1,7 @@
-/* CRIT 0.9.12 — offline cache.
+/* CRIT 0.9.13 — offline cache.
    Bump CACHE when you want old copies dropped at once; the page itself is
    refreshed network-first on every launch, so a new deploy lands without a bump. */
-const CACHE = 'crit-0.9.12-v1';
+const CACHE = 'crit-0.9.13-v1';
 const ASSETS = ['./', './index.html', './manifest.webmanifest',
                 './icon-180.png', './icon-192.png', './icon-512.png'];
 

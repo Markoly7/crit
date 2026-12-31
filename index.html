@@ -1688,6 +1688,39 @@ html.shake #table,html.shake #cardlayer{animation:tblshake .4s ease}
 .evpeek .et{min-width:0;display:flex;flex-direction:column;gap:4px}
 .evpeek .et b{font-size:15px;line-height:1.4}
 </style>
+<style>
+/* ===== 0.9.13: شاشة البداية على شاشة واحدة، وزر الخروج من نص اللعب ===== */
+#setup{padding:12px 14px calc(12px + env(safe-area-inset-bottom));gap:10px;overflow:hidden;justify-content:space-between}
+#setup .shead{display:flex;flex-direction:column;align-items:center;gap:2px}
+#setup .wmw-setup{height:44px;margin:0}
+#setup .versub{margin-top:0;font-size:12px;opacity:.85}
+#setup .fan{margin:0}
+#setup .fan .card{width:50px;height:auto}
+#setup .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;align-items:start}
+#setup .sblock{min-width:0}
+#setup .secttl{margin:0 2px 5px;font-size:12.5px}
+#setup .pick{gap:6px}
+#setup .pick button{height:40px;font-size:16px;border-radius:10px}
+#setup .pick.wide button{min-width:0}
+#setup .hint{font-size:11.5px;line-height:1.35;margin-top:4px}
+#setup .names{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#setup .names .ptile{gap:6px}
+#setup .names input{height:40px;padding:0 10px;font-size:14px}
+#setup .pav{width:38px;height:38px}
+#setup .namesblk{flex:0 1 auto;min-height:0;overflow:auto}
+#setup .sactions{display:flex;gap:8px;flex:none}
+#setup .sactions .btn{padding:15px 8px;font-size:15px;border-radius:12px;white-space:nowrap}
+#setup .sactions .btn.primary{flex:2.1;font-size:16px;padding:15px 6px}
+#setup .sactions .btn.ghost{flex:1;font-size:13.5px;padding:15px 4px}
+/* زرار الخروج والجيم الجديد — تحت الإيد بالظبط، في متناول الإيد الواحدة */
+.exitrow{display:flex;justify-content:center;align-items:center;gap:9px;flex:none;padding-top:5px}
+.navpill{font:inherit;font-size:13px;font-weight:700;letter-spacing:.2px;height:32px;padding:0 15px;border-radius:999px;
+  border:1.5px solid var(--g-dim);background:var(--panel-ghost);color:var(--g-ink);
+  display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.navpill:active{opacity:.85;border-color:var(--accent-line)}
+.navpill.exit{border-color:var(--accent-line);color:var(--accent);background:var(--accent-soft)}
+.navpill svg{flex:none}
+</style>
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="كريت">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2155,8 +2188,8 @@ function buzz(kind){
 function applySnd(){try{SFX.setVolume(VOL);SFX.setMuted(!!mute)}catch(e){}}
 
 /* ---------- الكروت ---------- */
-function use(p,c){if(!c)return;const i=p.hand.indexOf(c);if(i<0)return;p.hand.splice(i,1);G.dc.unshift(c)}
-function deal(p,n){while(n--&&G.dc.length)p.hand.push(G.dc.pop())}
+function use(p,c){if(!c)return;const i=p.hand.indexOf(c);if(i<0)return;p.hand.splice(i,1);if(G)G.dc.unshift(c)}
+function deal(p,n){while(n--&&G&&G.dc.length)p.hand.push(G.dc.pop())}
 function crate(){if(!G.cr.length)G.cr=shuf(G.used.splice(0));return G.cr.pop()}
 
 async function take(p,g){const d=G.dbl?2:1;G.dbl=0;const v=COL[g.c].v*d;p.st.pts+=v;p.st[g.c]++;score(p,v,{t:'crate',c:g.c,dbl:d>1});const i=G.ground.indexOf(g);delete g.fz;G.used.push({id:++uid,c:g.c});const n=crate();if(n)G.ground[i]=n;else G.ground.splice(i,1);
@@ -2310,25 +2343,26 @@ function peekSheet(){
 
 /* ---------- الحلقة ---------- */
 async function play(n,humans){
+  const TOK=++GAME_TOKEN;PENDING_EXIT=false;   /* جيم جديد: أي حلقة قديمة بتقف */
  clearCards();secCache={};__sig='';
  G={P:[...Array(n)].map((_,i)=>({i,ai:i>=humans,n:i>=humans?'كمبيوتر '+(i-humans+1):humans>1?'لاعب '+(i+1):'إنت',pf:i<humans?profOf(i):null,hand:[],ev:0,cl:0,score:0,wins:0,out:0,st:{}})),cr:[],used:[],my:[],myUsed:[],dc:[],log:'',ml:{ev:[],start:Date.now()},cur:-1,view:humans>1?-1:0,humans,turn:0,round:1,dbl:0,rsk:0};
  if(NAMES)G.P.forEach((p,i)=>{if(!p.ai&&NAMES[i])p.n=NAMES[i]});
  for(const c in COL){for(let i=COL[c].q;i--;){G.cr.push(mk({c}));G.dc.push(mk({k:c}))}}for(const h in HELP)G.dc.push(mk({h}),mk({h}));
  for(const m of MYSTERY_DECK)for(let i=m.n;i--;)G.my.push({v:m.v,img:m.img});shuf(G.cr);shuf(G.my);shuf(G.dc);
  G.ground=[crate(),crate(),crate(),crate()];let start=R()*n|0,evs=shuf(eventPool()),first=true;const reset=()=>G.P.forEach(p=>p.st={pts:0,my:0,help:0,b:0,s:0,g:0,d:0});reset();G.log=`${G.P[start].n} هيبدأ`;render();
- for(const p of G.P){deal(p,2);render();await sleep(T(300))}
+ for(const p of G.P){if(loopStop(TOK))return;deal(p,2);render();await sleep(T(300))}
  let hitRound=false;
  while(true){
-  if(PENDING_NEW){restartGame();return}
+  if(loopStop(TOK))return
   if(!evs.length)evs=shuf(eventPool());const next=evs.pop();G.hidden=next;
   if(!first){G.ev=null;G.round=1;G.log='';render();await sleep(EVBREATH)}   /* فسحة بين آخر لعب والإيفنت الجديد */
   G.ev=null;G.round=1;reset();let won=false;
-  while(!won){if(PENDING_NEW){restartGame();return}hitRound=false;   /* «ودّي!» بقت على خطوة الإيفنت بس، مش أول كل جولة */
+  while(!won){if(loopStop(TOK))returnhitRound=false;   /* «ودّي!» بقت على خطوة الإيفنت بس، مش أول كل جولة */
    if(G.round==3){await evReveal(next);G.ev=next;G.hidden=null;render()}
    for(let j=0;j<n&&!won;j++){const p=G.P[(start+j)%n];if(p.out)continue;G.cur=p.i;G.turn++;G.dbl=G.rsk=0;if(!(first&&G.round==1))deal(p,1);render();
     const st0=evStep(G.ev,p),ld0=evLead(G.ev,p);
     if(p.ai)await ai(p);else{await hand_(p);await new Promise(r=>{waiting=r;render()})}
-    if(PENDING_NEW){restartGame();return}
+    if(loopStop(TOK))return
     G.ground.forEach(g=>{if(g.fz==p.i&&g.turn<G.turn)delete g.fz});render();
     if(!p.ai&&!hitRound&&G.ev){const st1=evStep(G.ev,p),ld1=evLead(G.ev,p);
       if((st1===1&&st0!==1)||(st1===99&&ld1&&!ld0)){say('extra','ودّي!','must');hitRound=true}}
@@ -2356,6 +2390,9 @@ async function play(n,humans){
    كريت — الشكل: الطاولة والإيد والأرض
    =================================================================== */
 const APP=$('#app'), OV=$('#ov');
+/* أيقونات زرار الخروج والجيم الجديد — نفس طريقة باقي أيقونات اللعبة */
+const ICON_EXIT='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
+const ICON_NEW='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
 let SCREEN='setup', NAMES=null, seenCards=new Set(), prevNums={};
 
 function art(id){return CART[String(id)]||ART[String(id)]||''}
@@ -2618,7 +2655,8 @@ function render(){
      +'<div id="sec-keys">'+P.keys+'</div>'
      +'<div class="'+P.handCls+'" id="sec-hand"'+(P.handStyle?' style="'+P.handStyle+'"':'')+'>'+P.hand+'</div>'
      +'<div class="actbar" id="sec-act">'+P.act+'</div>'
-     +'<div class="newgamerow"><button class="newgame" data-a="newgame">بداية جيم جديد</button></div>'
+     +'<div class="exitrow"><button class="navpill exit" data-a="exit">'+ICON_EXIT+'خروج</button>'
+     +'<button class="navpill" data-a="newgame">'+ICON_NEW+'جيم جديد</button></div>'
      +'</div></div>';
     secCache=P;
   }else{
@@ -3616,6 +3654,35 @@ function newGameNow(){
   if(typeof waiting==='function'){const w=waiting;waiting=null;try{w()}catch(e){}}
 }
 
+/* ---------- الخروج من نص اللعب ---------- */
+let PENDING_EXIT=false, GAME_TOKEN=0;
+/* نقطة تفتيش الحلقة: بترجع true لو اللعبة اتلغت أو اتخرج منها، فالحلقة بتقف زي ما كانت بتقف مع الجيم الجديد */
+function loopStop(tok){
+  if(tok!==GAME_TOKEN)return true;          /* حلقة جيم قديم — مالهاش شغل */
+  if(PENDING_EXIT){PENDING_EXIT=false;prevNums={};seenCards=new Set();STACK='';sel=null;setupScreen();return true}
+  if(PENDING_NEW){restartGame();return true}
+  return false;
+}
+function exitSheet(){
+  ovOpen('<div class="scrim"><div class="sheet"><h3>تخرج من الجيم؟</h3>'
+   +'<div class="tiny muted" style="margin:2px 0 12px">هترجع لشاشة البداية، والجولة اللي شغالة هتتلغي.</div>'
+   +'<button class="btn danger" data-a="exitgo" style="width:100%">اخرج للبداية</button>'
+   +'<button class="btn ghost" data-a="close" style="width:100%;margin-top:8px">كمل اللعب</button></div></div>');
+}
+function exitToStart(){
+  ovClose();PENDING_EXIT=true;
+  const dead=G;
+  if(typeof waiting==='function'){const w=waiting;waiting=null;try{w()}catch(e){}}
+  STACK='';sel=null;prevNums={};seenCards=new Set();
+  if(dead)dead.cur=-1;
+  /* الحلقة بترجع الشاشة بنفسها عند أول نقطة تفتيش؛
+     لو كانت واقفة في حاجة تانية (شيت مفتوح مثلاً) بنرجعها من هنا بدل ما تفضل معلقة */
+  setTimeout(function(){
+    if(SCREEN!=='table')return;
+    setupScreen();
+  },400);
+}
+
 /* ---------- الإعدادات ---------- */
 const XBG_NAMES={1:'زي ما هي',2:'أخضر هادي',3:'فحمي هادي',4:'سادة'};
 let BLOOM=1,GRADE=1;
@@ -3930,37 +3997,40 @@ function allProfsSheet(){
 }
 
 /* ---------- شاشة البداية ---------- */
-const VER='0.9.12';
+const VER='0.9.13';
 let SET={n:4,h:1,mode:'normal',names:{}};
 function setupScreen(){
   clearCards();secCache={};__sig='';
-  SCREEN='setup';G=null;sel=null;waiting=null;ovClose();
+  SCREEN='setup';if(G)G.cur=-1;sel=null;waiting=null;ovClose();
   ensureSeats();
   APP.innerHTML='<div id="setup">'
-   +'<img class="wm wmw-setup" src="'+LOGO+'" alt="كريت">'
-   +'<div class="versub">لعبة كروت · من ٣ لـ ٦ لاعبين · v'+VER+'</div>'
-   +'<div class="fan">'+card(8,'','style="width:72px"')+card(4,'','style="width:72px"')+card(12,'','style="width:72px"')+'</div>'
-   +'<div><div class="secttl" style="margin-bottom:8px">كام لاعب؟</div><div class="pick">'
-   +[3,4,5,6].map(n=>'<button data-a="n" data-v="'+n+'" class="'+(SET.n===n?'on':'')+'">'+n+'</button>').join('')
-   +'</div></div>'
-   +('<div><div class="secttl" style="margin-bottom:8px">نوع اللعبة</div><div class="pick wide">'
-     +[['normal','عادي'],['elim','إقصاء']].map(([k,l])=>'<button data-a="mode" data-v="'+k+'" class="'+(SET.mode===k?'on':'')+'">'+l+'</button>').join('')
-     +'</div><div class="hint">'+(SET.mode==='elim'
-        ?'آخر واحد في كل مجموعة بيخرج، واللي يفضل آخر واحد يكسب.'
-        :'زي اللعبة الأساسية بالظبط: محدش بيخرج ومحدش بيخسر كارت في آخر المجموعة.')+'</div></div>')
-   +'<div><div class="secttl" style="margin-bottom:8px">كام واحد بيلعب؟</div><div class="pick">'
+   +'<div class="shead"><img class="wm wmw-setup" src="'+LOGO+'" alt="كريت">'
+   +'<div class="versub">لعبة كروت · من ٣ لـ ٦ لاعبين · v'+VER+'</div></div>'
+   +'<div class="fan">'+card(8,'','style="width:50px"')+card(4,'','style="width:50px"')+card(12,'','style="width:50px"')+'</div>'
+   +'<div class="sgrid">'
+     +'<div class="sblock"><div class="secttl">كام لاعب؟</div><div class="pick">'
+       +[3,4,5,6].map(n=>'<button data-a="n" data-v="'+n+'" class="'+(SET.n===n?'on':'')+'">'+n+'</button>').join('')+'</div></div>'
+     +'<div class="sblock"><div class="secttl">نوع اللعبة</div><div class="pick wide">'
+       +[['normal','عادي'],['elim','إقصاء']].map(([k,l])=>'<button data-a="mode" data-v="'+k+'" class="'+(SET.mode===k?'on':'')+'">'+l+'</button>').join('')+'</div>'
+       +'<div class="hint">'+(SET.mode==='elim'
+          ?'آخر واحد في كل مجموعة بيخرج.'
+          :'محدش بيخرج، زي الأساسية.')+'</div></div>'
+   +'</div>'
+   +'<div class="sblock"><div class="secttl">كام واحد بيلعب؟</div><div class="pick">'
    +[1,2,3,4,5,6].slice(0,SET.n).map(h=>'<button data-a="h" data-v="'+h+'" class="'+(SET.h===h?'on':'')+'">'+h+'</button>').join('')
-   +'</div><div class="hint">'+(SET.h===1?'إنت لوحدك ضد الكمبيوتر.':'الباقي كمبيوتر، والموبايل بيلف بين اللاعبين الحقيقيين.')+'</div></div>'
-   +'<div class="secttl" style="margin-bottom:6px">اللاعبين</div>'
+   +'</div><div class="hint">'+(SET.h===1?'إنت لوحدك ضد الكمبيوتر.':'الباقي كمبيوتر، والموبايل بيلف بين اللاعبين.')+'</div></div>'
+   +'<div class="sblock namesblk"><div class="secttl">اللاعبين</div>'
    +'<div class="names">'+Array.from({length:SET.h},(_,i)=>{const pf=profOf(i);
       return '<div class="ptile" style="--pc:'+pcHex(pf)+'">'
         +'<button class="pav" data-a="pedit" data-i="'+i+'" aria-label="شكل اللاعب">'
         +(pf?'<img src="'+markSrc(pf.m)+'" alt="">':'')+'</button>'
         +'<input data-name="'+i+'" value="'+esc(pf?pf.n:'')+'" placeholder="اسم اللاعب '+(i+1)+'" maxlength="14">'
-        +'</div>'}).join('')+'</div>'
-   +'<button class="btn primary" data-a="start" style="padding:17px;font-size:17px">ابدأ اللعبة</button>'
-   +'<button class="btn ghost" data-a="rules">القواعد بسرعة</button>'
+        +'</div>'}).join('')+'</div></div>'
+   +'<div class="sactions">'
+   +'<button class="btn primary" data-a="start">ابدأ اللعبة</button>'
+   +'<button class="btn ghost" data-a="rules">القواعد</button>'
    +'<button class="btn ghost" data-a="settings">الإعدادات</button>'
+   +'</div>'
   +'</div>';
   seenCards=new Set();prevNums={};
 }
@@ -3996,6 +4066,7 @@ function appClick(e){
   if(a==='rules'){rulesSheet();return}
   if(a==='settings'){settingsSheet();return}
   if(a==='newgame'){newGameSheet();return}
+  if(a==='exit'){exitSheet();return}
   if(a==='handoff'){revealHand();return}
   if(a==='stack'){STACK=(STACK===el.dataset.k?'':el.dataset.k);snd('flip');render();return}
   if(a==='card'){tapCard(+el.dataset.id);return}
@@ -4016,6 +4087,7 @@ OV.addEventListener('click',e=>{
   if(v==='close'){ovClose();if(SCREEN==='setup')setupScreen();return}
   if(v==='peekclose'){ovClose();__sig='';render();return}
   if(v==='ngyes'){newGameNow();return}
+  if(v==='exitgo'){exitToStart();return}
   if(v==='pfc'&&EDITPF){EDITPF.c=+a.dataset.v;profSave();profSheet(EDITPF);return}
   if(v==='pfm'&&EDITPF){EDITPF.m=+a.dataset.v;profSave();profSheet(EDITPF);return}
   if(v==='pfb'&&EDITPF){EDITPF.b=+a.dataset.v;profSave();profSheet(EDITPF);return}
@@ -4117,6 +4189,19 @@ function startGame(){
   play(SET.n,SET.h);
 }
 
+/* ---------- زر الرجوع في الأندرويد ----------
+   الجانب الناتيف بيسأل الصفحة أول: back() بترجع true لو الصفحة اتصرفت
+   (قفلت شيت، أو عرضت تأكيد الخروج)، و false لو إحنا في شاشة البداية فيقفل التطبيق. */
+window.CritNav={back(){
+  if(OV.innerHTML.trim()){
+    const c=OV.querySelector('[data-a="close"]')||OV.querySelector('[data-go="1"]');
+    if(c){c.click();return true}
+    return true;
+  }
+  if(SCREEN==='table'&&G){exitSheet();return true}
+  return false;
+}};
+
 /* ---------- الإقلاع ---------- */
 (function boot(){
   try{THEME=localStorage.getItem('crit2.theme')||'scroll'}catch(e){THEME='scroll'}
@@ -4173,6 +4258,6 @@ function penaltyFX(loser,cd){
 
 
 </script>
-<script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
 </body>
+<script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
 </html>

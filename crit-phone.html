@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#1d4a37">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>كريت — ريموت</title>
+<!-- نفس متغيرات الطاولة (الألوان والخط والخلفية) — الريموت مش لعبة تانية -->
+<link rel="stylesheet" href="/theme.css">
+<style>
+/* ===== الريموت: شاشة الموبايل اللي في الإيد =====
+   مش طاولة مصغّرة: إيدك، وزرارك، ودور مين، والترتيب. كل حاجة في متناول الإبهام. */
+html,body{height:100%;overflow:hidden}
+body{background:var(--surface);background-color:var(--bg);background-blend-mode:var(--blend);background-attachment:fixed}
+#app.ctl{max-width:520px;height:100dvh;display:flex;flex-direction:column;overflow:hidden;margin:0 auto;position:relative;
+  padding:0 12px calc(10px + env(safe-area-inset-bottom)) 12px;gap:8px}
+#app.ctl>*{flex:none}
+
+/* ---------- رأس ---------- */
+.ct-top{display:flex;align-items:center;gap:8px;padding-top:calc(8px + env(safe-area-inset-top))}
+.ct-top img{height:20px;width:auto;opacity:.96}
+.ct-who{font-size:13px;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-dot{width:8px;height:8px;border-radius:50%;background:#59d68b;flex:none;box-shadow:0 0 0 3px rgba(89,214,139,.15)}
+.ct-dot.off{background:var(--danger);box-shadow:0 0 0 3px rgba(255,156,140,.15)}
+.ct-seat{margin-inline-start:auto;font-size:12px;font-weight:700;color:var(--accent);
+  border:1px solid var(--accent-line);border-radius:20px;padding:3px 10px;background:var(--accent-soft)}
+
+/* ---------- شريط الدور ---------- */
+.ct-turn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;height:52px;overflow:hidden;
+  border-radius:14px;background:var(--panel-bg);border:1px solid var(--panel-stroke);font-size:17px;font-weight:800;letter-spacing:.2px}
+.ct-turn .sm{font-size:11px;font-weight:600;opacity:.7}
+.ct-turn.mine{background:var(--accent);color:var(--accent-ink);border-color:transparent;
+  box-shadow:0 6px 18px rgba(232,196,137,.28)}
+.ct-turn.wait{color:var(--dim);font-weight:700}
+.ct-turn .sm{font-size:12.5px;font-weight:600;opacity:.75}
+.ct-turn.mine .sm{opacity:.66}
+
+/* ---------- الترتيب ---------- */
+.ct-scores{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;height:58px}
+.ct-scores::-webkit-scrollbar{display:none}
+.ct-chip{flex:none;min-width:78px;height:100%;justify-content:center;border-radius:12px;padding:4px 9px;background:var(--panel-ghost);
+  border:1px solid var(--hair);display:flex;flex-direction:column;gap:0;align-items:flex-start}
+.ct-chip .n{font-size:11.5px;font-weight:700;color:var(--ink);opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
+.ct-chip .v{font-size:16px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.15}
+.ct-chip .e{font-size:10px;font-weight:600;color:var(--dim);font-variant-numeric:tabular-nums}
+.ct-chip .n .tag{font-size:9.5px;font-weight:700;color:var(--accent);margin-inline-start:4px}
+.ct-chip.me{background:var(--accent-soft);border-color:var(--accent-line)}
+.ct-chip.cur{box-shadow:0 0 0 1.5px var(--accent) inset}
+.ct-chip.out{opacity:.45}
+.ct-chip .tag{font-size:9.5px;color:var(--dim)}
+
+/* ---------- الأرض ---------- */
+.ct-lbl{font-size:11.5px;line-height:1.2;color:var(--dim);font-weight:700;display:flex;align-items:center;gap:6px}
+.ct-lbl b{color:var(--ink);font-weight:800}
+#app.ctl>.ct-ground{flex:1 1 auto;min-height:0}
+.ct-ground{display:flex;gap:8px;align-items:stretch;justify-content:center;padding:2px 0}
+/* الأرض هي نجمة الشاشة: كروت كبيرة ٢×٢ + لوحة المستري جنبهم */
+.ct-crates{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:center;min-width:0}
+.ct-crate{position:relative;width:var(--gw,110px);max-width:100%;justify-self:center;background:none;
+  border-radius:var(--cr,5px);overflow:hidden;
+  box-shadow:0 12px 24px rgba(0,0,0,.5),0 3px 7px rgba(0,0,0,.42)}
+.ct-crate img{display:block;width:100%;height:auto}
+/* زي المستقرة: الأرض المسموحة أوتلاين مش رفعة */
+.ct-crate.can{outline:2.5px solid var(--accent);outline-offset:2px}
+.ct-crate.can img{filter:drop-shadow(0 0 9px rgba(232,196,137,.45))}
+.ct-crate.froz{filter:saturate(.45) brightness(.66);outline:2.5px solid var(--diamond);outline-offset:2px}
+.ct-crate .fz{position:absolute;inset:auto 2px 3px 2px;background:rgba(6,24,16,.82);color:var(--ink);
+  font-size:10px;text-align:center;padding:2px 0;font-weight:700;border-radius:6px}
+/* كومة المستري: مش أيقونة صغيرة — لوحة ليها وزنها على الشاشة */
+.ct-mpile{flex:0 0 var(--mpw,96px);max-width:116px;align-self:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  padding:8px 6px;border-radius:14px;background:var(--panel-bg);border:1px solid var(--panel-stroke);
+  font-size:12px;color:var(--dim);font-weight:800}
+.ct-mpile.on{border-color:var(--accent);color:var(--ink);box-shadow:0 0 0 2px var(--accent-line),0 6px 16px rgba(0,0,0,.35)}
+.ct-mpile.on:active img{transform:scale(.95)}
+.ct-mpile img{width:86%;height:auto;object-fit:contain;border-radius:8px;filter:drop-shadow(0 4px 9px rgba(0,0,0,.45))}
+.ct-mpile .mlb{letter-spacing:.2px;font-size:13px}
+.ct-mpile .mprice{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;align-items:center}
+/* شيبس السعر: نفس .mpk في المستقرة */
+.mpk{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;line-height:1.4;
+  padding:2px 6px;border-radius:999px;background:rgba(6,24,16,.62);border:1px solid var(--panel-stroke);
+  color:var(--ink);white-space:nowrap}
+.mpk.go{border-color:var(--accent-line);color:var(--accent);background:var(--accent-soft);
+  box-shadow:0 0 0 1px rgba(232,196,137,.16),0 4px 10px rgba(0,0,0,.34)}
+.mpk.off{opacity:.5}
+.mpk .kdot{width:8px;height:8px;border-radius:50%;display:block}
+button.mpk{font-family:inherit;cursor:pointer}
+/* سطر الغياب/الرجوع: سطر ساكن، مفيش أي حركة — الحركة كلها من المستقرة */
+.ct-away{flex:none;font-size:11.5px;font-weight:700;text-align:center;color:var(--accent);
+  background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:10px;
+  padding:5px 8px;line-height:1.35}
+.ct-away.ok{color:var(--ink);border-color:var(--hair);background:var(--panel-ghost)}
+/* دابل/ريسك المشتغلين — زي .armed في المستقرة */
+.ct-armed{display:flex;gap:6px;justify-content:center;flex:none}
+.ct-armed span{font-size:11.5px;font-weight:800;color:var(--accent);background:var(--accent-soft);
+  border:1px solid var(--accent-line);border-radius:999px;padding:2px 9px}
+/* شرح الدوسة الطويلة — نفس #cardtip في المستقرة */
+#ct-tip{position:fixed;left:0;top:0;z-index:90;width:max-content;max-width:min(230px,72vw);
+  pointer-events:none;background:rgba(8,14,10,.95);color:#f3ead8;
+  border:1px solid rgba(232,196,137,.5);border-radius:12px;padding:9px 12px 10px;
+  box-shadow:0 12px 26px rgba(0,0,0,.55);opacity:0;
+  transform:translate(-50%,calc(-100% - 8px)) scale(.94);
+  transition:opacity .16s ease,transform .16s ease}
+#ct-tip.show{opacity:1;transform:translate(-50%,calc(-100% - 12px)) scale(1)}
+#ct-tip::after{content:"";position:absolute;left:50%;bottom:-6px;width:10px;height:10px;
+  background:rgba(8,14,10,.95);border-right:1px solid rgba(232,196,137,.5);
+  border-bottom:1px solid rgba(232,196,137,.5);transform:translateX(-50%) rotate(45deg)}
+#ct-tip b{display:block;font-size:14.5px;color:#e8c489;margin-bottom:2px}
+#ct-tip span{display:block;font-size:12.5px;line-height:1.6}
+@media (prefers-reduced-motion:reduce){#ct-tip{transition:none}}
+
+/* ---------- الإيد ---------- */
+#app.ctl>.ct-handwrap{flex:none;min-height:0;display:flex;flex-direction:column;gap:6px}
+/* الإيد: زي المستقرة بالحرف — صف واحد، كارت ٨٤، ارتفاع ١٢٢، بيسكرول لو كتر */
+/* الصف بيرتفع ١٩ بكسل عن المستقرة (١٢٢ → ١٤١) عشان الكارت كامل:
+   ١١ فوق (رفعة ٦ + أوتلاين ٤٫٥) و٤ تحت، و٦ فاصل عن شريط الزراير.
+   الكارت نفسه لسه ٨٤×١٢٠ زي المستقرة بالحرف. */
+.ct-hand{display:flex;gap:9px;min-height:0;align-items:flex-end;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;padding:11px 2px 4px;flex:none}
+.ct-hand::-webkit-scrollbar{display:none}
+/* الكارت مرسوم جوه الصورة بإطاره الأبيض. الركن بقى مدوّر شويّة (--cr محسوبة
+   من عرض الكارت وبتفضل أقل من تُخن الإطار) فالإطار بيلف مع الركن وما بيتقطعش. */
+.ct-card{position:relative;width:var(--cw,96px);flex:none;background:none;
+  border-radius:var(--cr,5px);overflow:hidden;
+  box-shadow:0 10px 20px rgba(0,0,0,.46),0 3px 6px rgba(0,0,0,.4)}
+.ct-card img{display:block;width:100%;height:auto}
+/* زي المستقرة: المختار أوتلاين + رفعة ٦، من غير أي ترانزيشن مخترع */
+.ct-card.can{outline:2.5px solid var(--accent);outline-offset:2px;translate:0 -6px;z-index:2}
+.ct-card.dim{filter:brightness(.66) saturate(.8)}
+/* المفتاح المختار: نفس أوتلاين ورفعة المستقرة بالحرف */
+.ct-card.sel{outline:2.5px solid var(--accent);outline-offset:2px;translate:0 -6px;z-index:2}
+/* الكريت اللي بلون المفتاح المختار بينوّر (زي .aim في المستقرة) */
+.ct-crate.aim{box-shadow:0 0 0 2.5px #ffd97a,0 0 12px 2px rgba(255,205,90,.45),0 8px 14px rgba(0,0,0,.5)}
+.ct-card .cnt{position:absolute;top:4px;inset-inline-end:4px;background:rgba(6,20,14,.88);color:#fff;
+  font-size:12px;font-weight:800;border-radius:20px;padding:1px 7px}
+.ct-empty{color:var(--dim);font-size:13px;text-align:center;padding:18px 0}
+
+/* ---------- الأزرار ---------- */
+.ct-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ct-btn{flex:1 1 0;min-width:96px;min-height:50px;border-radius:14px;background:var(--panel-bg);
+  border:1px solid var(--panel-stroke);font-size:15px;font-weight:800;display:flex;align-items:center;
+  justify-content:center;gap:6px;padding:8px 10px}
+.ct-btn:active{transform:scale(.985)}
+.ct-btn.pri{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.ct-btn.pri:disabled,.ct-btn:disabled{opacity:.38}
+.ct-btn .kdot{width:9px;height:9px;border-radius:50%;flex:none}
+.ct-hint{font-size:11.5px;color:var(--dim);text-align:center;min-height:14px}
+
+/* ---------- تذييل: مفاتيحك ---------- */
+.ct-foot{display:flex;align-items:center;gap:10px;height:32px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--dim)}
+.ct-keys{display:flex;gap:5px;align-items:center}
+.ct-key{display:inline-flex;align-items:center;gap:4px;background:var(--panel-ghost);border:1px solid var(--hair);
+  border-radius:20px;padding:2px 7px;font-weight:800;color:var(--ink);direction:ltr;font-variant-numeric:tabular-nums}
+.ct-key i{width:8px;height:8px;border-radius:50%;display:block}
+.ct-stats{display:flex;gap:9px;margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.ct-stats b{color:var(--ink);font-weight:800}
+
+/* ---------- الحركة: منقولة من ٠٫٩٫١٣ زي ما هي ---------- */
+@keyframes cardin{0%{scale:.84;opacity:0}100%{scale:1;opacity:1}}
+@keyframes nokey{0%,100%{transform:none}18%{transform:translateX(-5px)}46%{transform:translateX(5px)}72%{transform:translateX(-3px)}}
+@keyframes pilehit{0%,100%{transform:none}40%{transform:scale(1.1) rotate(-2deg)}}
+@keyframes chippulse{0%{transform:scale(1)}35%{transform:scale(1.07)}100%{transform:scale(1)}}
+.ct-card.in,.ct-crate.in{animation:cardin .26s cubic-bezier(.2,1.25,.4,1) both}
+.ct-card.nokey,.ct-crate.nokey{animation:nokey .42s}
+.ct-mpile.hit img{animation:pilehit .34s ease}
+.ct-chip.pulse{animation:chippulse .38s cubic-bezier(.3,1.4,.5,1)}
+@media (prefers-reduced-motion:reduce){
+  .ct-card.in,.ct-crate.in,.ct-card.nokey,.ct-crate.nokey,.ct-mpile.hit img,.ct-chip.pulse{animation:none}
+}
+
+/* ---------- شاشة قصيرة (٣٦٠×٦٤٠): نفس الحاجات، كروم أنحف، والأرض تاخد الفرق ---------- */
+
+/* ---------- شاشات: انضمام / استنى / نهاية ---------- */
+.ct-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:10px 4px}
+.ct-center img.logo{height:62px;width:auto;margin-bottom:4px;filter:drop-shadow(0 2px 3px rgba(18,9,3,.35))}
+.ct-title{font-size:19px;font-weight:800}
+.ct-sub{font-size:13.5px;color:var(--dim);line-height:1.6;max-width:300px}
+.ct-name{width:100%;max-width:300px;height:54px;border-radius:14px;background:var(--panel-bg);
+  border:1px solid var(--panel-stroke);color:var(--ink);font-size:17px;font-family:inherit;text-align:center;font-weight:700}
+.ct-name:focus{outline:none;border-color:var(--accent-line)}
+.ct-go{width:100%;max-width:300px;min-height:54px;border-radius:14px;background:var(--accent);color:var(--accent-ink);
+  font-size:17px;font-weight:800}
+.ct-go:disabled{opacity:.5}
+.ct-seatlist{width:100%;max-width:320px;display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.ct-seatrow{display:flex;align-items:center;gap:8px;background:var(--panel-ghost);border:1px solid var(--hair);
+  border-radius:12px;padding:9px 11px;font-size:13.5px}
+.ct-seatrow .num{width:22px;height:22px;border-radius:50%;background:var(--panel-bg);border:1px solid var(--panel-stroke);
+  display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;flex:none}
+.ct-seatrow .nm{font-weight:700;flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-seatrow .st{font-size:11.5px;color:var(--dim)}
+.ct-seatrow.me{border-color:var(--accent-line);background:var(--accent-soft)}
+.ct-seatrow .ok{color:#59d68b;font-weight:700}
+.ct-seatrow .no{color:var(--danger);font-weight:700}
+
+/* ---------- شيت السؤال ---------- */
+#sheet{position:fixed;inset:0;background:var(--scrim);display:none;align-items:flex-end;justify-content:center;z-index:50}
+#sheet.on{display:flex}
+.ct-sheet{width:100%;max-width:520px;background:var(--sheet-bg);border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:10px;max-height:86vh;overflow-y:auto;box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.ct-sheet .ttl{font-size:16.5px;font-weight:800;text-align:center;line-height:1.5}
+.ct-opt{display:flex;align-items:center;gap:10px;min-height:52px;border-radius:13px;background:var(--panel-bg);
+  border:1px solid var(--panel-stroke);padding:8px 12px;font-size:15px;font-weight:700;width:100%;text-align:start}
+.ct-opt:active{transform:scale(.99)}
+.ct-opt img{width:34px;border-radius:5px;flex:none}
+.ct-opt .kdot{width:10px;height:10px;border-radius:50%;flex:none}
+.ct-optrow{display:flex;gap:8px;flex-wrap:wrap}
+.ct-optrow .ct-opt{flex:1 1 44%}
+.ct-peek{display:flex;flex-direction:column;align-items:center;gap:10px}
+.ct-peek img{width:150px;border-radius:12px;box-shadow:var(--shadow)}
+.ct-note{font-size:12.5px;color:var(--dim);text-align:center}
+.ct-note.bad{color:var(--danger)}
+@media (max-height:720px){
+  #app.ctl{gap:5px}
+  .ct-top{padding-top:calc(2px + env(safe-area-inset-top))}
+  .ct-turn{height:50px;font-size:16px}
+  .ct-turn .sm{font-size:11px;line-height:1.45}
+  .ct-scores{height:50px}
+  .ct-chip .n{font-size:11px}
+  .ct-chip .v{font-size:15px}
+  .ct-chip .e{font-size:9.5px}
+  .ct-btn{min-height:44px}
+  .ct-foot{height:26px}
+  .ct-hint{display:none}
+}
+
+</style>
+</head>
+<body>
+<div id="app" class="ctl"></div>
+<div id="ct-tip" role="tooltip"></div>
+<div id="sheet"></div>
+<script src="/assets.js"></script>
+<script src="/ctl.js"></script>
+</body>
+</html>

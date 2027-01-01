@@ -1,0 +1,12 @@
+# نشر على Render (خطة مجانية، مفيش كارت): اربط الريبو، Render يقرا الملف ده.
+services:
+  - type: web
+    name: crit
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: CRIT_URL
+        sync: false        # حطّه بإيدك: https://<اسم-الخدمة>.onrender.com/c

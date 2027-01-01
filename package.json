@@ -1,0 +1,12 @@
+{
+  "name": "crit",
+  "version": "2.2.0",
+  "private": true,
+  "description": "CRIT — كروت عربي، على الجهاز وأونلاين",
+  "type": "commonjs",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node build-split2.mjs && node build-net.mjs",
+    "start": "node src/net/server.mjs"
+  }
+}

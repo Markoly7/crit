@@ -1,0 +1,7 @@
+# Railway build config for CRIT — builds with the Dockerfile in deploy/
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "deploy/Dockerfile"
+
+[deploy]
+healthcheckPath = "/health"

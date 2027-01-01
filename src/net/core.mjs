@@ -322,6 +322,10 @@ function markBack(seat){
   return was;
 }
 function markLeft(seat){
+  /* الكرسي ممكن يكون اتشال قبل ما المهلة تخلص (الماتش خلص أو الطاولة مسحته):
+     من غير الحرس ده بنعلّم «سايب» على كرسي مش موجود، واللي يقعد فيه بعد كده
+     بيتلعب مكانه بالكمبيوتر. */
+  if(!reg.has(seat)) return;
   const s=st(seat);
   if(s.left) return;
   s.left=true; s.away=false;

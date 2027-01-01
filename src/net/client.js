@@ -93,6 +93,10 @@
     stats:()=>Object.assign({},stats),
     ready:()=>helloOk,
     setPlayers:n=>send({t:'lobby',players:n}),
+    /* الطاولة بتشيل كرسي قديم (موبايل قفل ومش راجع) من غير ما تعيد تشغيل السيرفر */
+    clearSeat:seat=>fetch('/seat/clear',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({seat:seat})}).then(r=>r.json()).catch(()=>null),
+    resetTable:()=>fetch('/reset',{method:'POST'}).then(r=>r.json()).catch(()=>null),
     shutdown:()=>{dead=true;try{ws&&ws.close()}catch(e){}},
     engine:{
       start(cfg,port){

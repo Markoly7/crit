@@ -61,6 +61,7 @@ const core = createCore({
   randomBytes:n=>crypto.randomBytes(n),
   dumpLine: DUMP?dumpLine:null,
   GRACE_MS:+(process.env.CRIT_GRACE||60000),
+  LOBBY_GRACE:+(process.env.CRIT_LOBBY_GRACE||45000),
   AUTO_DELAY:+(process.env.CRIT_AUTO_DELAY||650),
   SLEEP_MS:+(process.env.CRIT_SLEEP||15000),
   AUTO_LOG:!!process.env.CRIT_AUTO_LOG

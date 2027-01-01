@@ -2000,6 +2000,9 @@ html[data-mode="display"] .dseat:not(.on) b{opacity:.45;font-weight:600}
 html[data-mode="display"] .dseat .dst{font-size:calc(12px * var(--s));font-weight:700;color:var(--ink);opacity:.6}
 html[data-mode="display"] .dseat.on .dst{color:#7bf0a8;opacity:1}
 html[data-mode="display"] .dseat.off .dst{color:#ffb3a6;opacity:1}
+html[data-mode="display"] .dseat.stale{cursor:pointer;border-style:dashed}
+html[data-mode="display"] .dseat.stale:active{transform:scale(.985)}
+html[data-mode="display"] .dseat.stale .dst{text-decoration:underline;text-underline-offset:2px}
 html[data-mode="display"] .dhint{flex:none;align-self:center;font-size:calc(17px * var(--s));font-weight:800;color:#fff;
   background:rgba(11,20,28,.82);border:1px solid rgba(255,255,255,.14);border-radius:999px;
   padding:calc(7px * var(--s)) calc(20px * var(--s));box-shadow:0 4px 14px rgba(0,0,0,.25);order:3}
@@ -2088,11 +2091,14 @@ function lobbyHTMLDisplay(){
   return '<div class="dband"><div class="dqr">'+svg+'</div>'
     +'<div class="dinfo"><div class="durl">'+esc(join.host||join.url||'')+'</div>'
     +'<div class="djoin">افتح العنوان ده في متصفح الموبايل، أو صوّر الكود بكاميرا الموبايل.</div></div></div>'
-    +'<div class="dseats">'+seats.map(s=>'<div class="dseat'+(s.filled?' on':'')+(s.filled&&!s.connected?' off':'')+'">'
+    +'<div class="dseats">'+seats.map(s=>{
+        const stale=!!(s.filled&&!s.connected);
+        return '<div class="dseat'+(s.filled?' on':'')+(stale?' off':'')+(stale?' stale':'')+'"'
+          +(stale?' data-a="clearseat" data-v="'+s.seat+'" role="button"':'')+'>'
         +'<span class="dnum">كرسي '+(s.seat+1)+'</span>'
         +'<i class="ddot"></i><b>'+(s.filled?esc(s.name||'لاعب'):'فاضي')+'</b>'
-        +'<span class="dst">'+(s.filled?(s.connected?'متصل':'مقطوع'):'مستني')+'</span>'
-      +'</div>').join('')+'</div>'
+        +'<span class="dst">'+(s.filled?(s.connected?'متصل':(stale?'مقطوع · دوس تشيله':'مقطوع')):'مستني')+'</span>'
+      +'</div>'}).join('')+'</div>'
     +'<div class="dhint'+(need?'':' wait')+'">'+(need
         ?('داخل: '+need+' من '+seats.length+' — لو بدأت دلوقتي الباقي بيكمّل كمبيوتر.')
         :'مستني أول موبايل يدخل.')+'</div>';
@@ -2103,11 +2109,14 @@ function lobbyHTML(){
   const seats=L.seats||[];
   const join=L.join||{};
   const svg=(join.svg&&String(join.svg).slice(0,4)==='<svg')?join.svg:'';
-  const rows=seats.map(s=>'<div class="seatrow'+(s.filled?'':' waiting')+'">'
+  const rows=seats.map(s=>{
+    const stale=!!(s.filled&&!s.connected);
+    return '<div class="seatrow'+(s.filled?'':' waiting')+'"'
+      +(stale?' data-a="clearseat" data-v="'+s.seat+'" role="button"':'')+'>'
       +'<span class="sn">'+(s.seat+1)+'</span>'
       +'<span class="snm">'+(s.name?esc(s.name):'مستني لاعب')+'</span>'
       +'<span class="sst '+(s.filled?(s.connected?'on':'off'):'')+'">'
-      +(s.filled?(s.connected?'متصل':'مقطوع'):'فاضي')+'</span></div>').join('');
+      +(s.filled?(s.connected?'متصل':(stale?'مقطوع · دوس تشيله':'مقطوع')):'فاضي')+'</span></div>'}).join('');
   const need=seats.filter(s=>s.filled&&s.connected).length;
   return '<div class="sblock lobbyblk"><div class="secttl">الموبايلات</div>'
     +'<div class="lobbycard"><div class="lobby"><div class="lobbyqr">'+svg+'</div>'
@@ -2224,6 +2233,7 @@ function appClick(e){
     setupScreen();return;
   }
   if(a==='start'){startGame();return}
+  if(a==='clearseat'){try{window.CritNet&&window.CritNet.clearSeat&&window.CritNet.clearSeat(+el.dataset.v)}catch(_){};return}
   if(a==='rules'){rulesSheet();return}
   if(a==='settings'){settingsSheet();return}
   if(a==='newgame'){newGameSheet();return}

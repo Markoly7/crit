@@ -76,6 +76,8 @@
         render(); break;
       case 'need-join':
         ME=null; PLAYERS=m.players||PLAYERS; SEATS=m.seats||[];
+        /* كان معاه توكن والكرسي اتشال (طاولة مسحته أو المهلة خلصت) */
+        if(LS.get('crit3.token')){ LS.del('crit3.token'); note='الكرسي اتقفل — ادخل تاني'; noteBad=true }
         screen='join'; render(); break;
       case 'seats':
         SEATS=m.seats||[]; PLAYERS=m.players||PLAYERS;
@@ -94,6 +96,10 @@
         endInfo=m; turnId=null; askReq=null; peek=null; screen='end'; render(); break;
       case 'evicted':
         ME=null; LS.del('crit3.token'); screen='join'; note='الكرسي اتفتح من جهاز تاني'; noteBad=true; render(); break;
+      case 'kicked':
+        ME=null; LS.del('crit3.token'); S=null; screen='join';
+        note=(m.why==='not-in-match')?'الجيم بدأ من غيرك — استنى الجولة تخلص':'الكرسي اتشال من الطاولة — ادخل تاني';
+        noteBad=true; render(); break;
       case 'start-ok': break;
       case 'pong': break;
     }
@@ -111,7 +117,7 @@
       j=await r.json();
     }catch(e){ note='مش قادر أوصل للطاولة'; noteBad=true; render(); return }
     if(!j||j.error){
-      note=(j&&j.error==='full')?'الطاولة كاملة':'مش قادر أدخل';
+      note=(j&&j.error==='full')?'الطاولة كاملة':(j&&j.error==='running')?'الجيم شغال — استنى الجولة تخلص':'مش قادر أدخل';
       noteBad=true;
       if(j&&j.error==='full')LS.del('crit3.token');
       render(); return;

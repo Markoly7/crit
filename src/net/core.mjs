@@ -18,6 +18,9 @@ export function createCore(env){
   const joinUrl=env.joinUrl;
   const dumpStream=!!env.dumpLine, dumpLine=env.dumpLine||function(){};
   const GRACE_MS=env.GRACE_MS||60000;
+  /* مهلة الكرسي في اللوبي: الموبايل يقفل الصفحة أو يقطع، الكرسي بيفضل
+     محجوز شوية (عشان الريلود ما يضيّعش المقعد)، وبعدها بيتشال خالص. */
+  const LOBBY_GRACE=env.LOBBY_GRACE||45000;
   const AUTO_DELAY=env.AUTO_DELAY||650;
   const SLEEP_MS=env.SLEEP_MS||15000;
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -114,6 +117,7 @@ let seq = 0;
 /* ---------- الكراسي والتوكنات ---------- */
 const reg = new Map();          /* seat -> {seat, token, name, connected, conn} */
 const byToken = new Map();      /* token -> seat */
+const lobbyGrace = new Map();   /* seat -> مؤقت تحرير الكرسي في اللوبي */
 let playersWanted = 4;
 function seatInfo(){
   const out=[];
@@ -139,6 +143,40 @@ function seatConn(seat){
   return null;
 }
 function seatLive(seat){ const c=seatConn(seat); return !!c }
+
+/* ---------- تحرير الكرسي ----------
+   الكرسي بيتشال لما صاحبه يمشي خالص (مش وقت الريلود)، ولما الطاولة
+   تمسحه بإيدها، ولما الماتش يبدأ من غير ما يكون معاه موبايل. */
+function cancelLobbyGrace(seat){
+  const g=lobbyGrace.get(seat);
+  if(g){ clearTimeout(g); lobbyGrace.delete(seat) }
+}
+function freeSeat(seat,why){
+  const r=reg.get(seat);
+  if(!r) return false;
+  reg.delete(seat);
+  if(byToken.get(r.token)===seat) byToken.delete(r.token);
+  cancelLobbyGrace(seat);
+  for(const c of conns){
+    if(c.role==='controller'&&c.seat===seat){ c.seat=null; send(c,{t:'kicked', why:why||''}) }
+    else if(c.role==='table'&&Array.isArray(c.claim)) c.claim=c.claim.filter(s=>s!==seat);
+  }
+  seatState.delete(seat);
+  if(dumpStream) dumpLine({ts:Date.now(), t:'seat', seat, ev:'freed', why:why||''});
+  broadcastLobby();
+  return true;
+}
+function scheduleLobbyFree(seat,why){
+  if(matchRunning()) return;
+  cancelLobbyGrace(seat);
+  const t=setTimeout(()=>{
+    lobbyGrace.delete(seat);
+    const r=reg.get(seat);
+    if(r&&!r.connected&&!matchRunning()) freeSeat(seat,why||'lobby-timeout');
+  },LOBBY_GRACE);
+  if(t.unref) t.unref();
+  lobbyGrace.set(seat,t);
+}
 
 /* ---------- البث ---------- */
 function send(conn,obj){
@@ -326,22 +364,62 @@ const port = {
 };
 
 function seatsFree(n){ for(let i=0;i<n;i++) if(!seatLive(i)) return false; return true }
-
 async function startMatch(cfg){
   if(match && !match.done) return {error:'match already running'};
   const players = (cfg.players|0) || 4;
-  /* البشر بس هما اللي بنستناهم: الكراسي الفاضية بيكمّلها الكمبيوتر */
-  const humans = Math.max(1, Math.min(players, (cfg.humans|0) || players));
   playersWanted = players;
-  match = {cfg, done:false, stopped:false, t0:Date.now(), res:null, log:null, scores:null};
+
+  /* البشر = الكراسي اللي عليها موبايل متوصل دلوقتي، مش اللي اتسجل وخلاص.
+     الكرسي اللي موبايله مشي مبيتحسبش ومبيوقفش البداية (كان بيوقفها
+     للأبد لما كرسي قديم يفضل في اللوبي). */
   const t0 = Date.now();
-  while(!seatsFree(humans)){
-    if(Date.now()-t0 > (cfg.seatWaitMs||8000)){
-      match.done=true;
-      return {error:'الكرسي '+(!seatsFree(1)?'١':String(humans))+' مش متوصل بالطاولة'}
-    }
-    await new Promise(r=>setTimeout(r,20));
+  let live = [];
+  while(Date.now()-t0 < (cfg.seatWaitMs||2500)){
+    live = [];
+    for(let i=0;i<players;i++){ const r=reg.get(i); if(r&&r.connected&&seatLive(i)) live.push(i) }
+    if(live.length) break;
+    await new Promise(r=>setTimeout(r,50));
   }
+  if(!live.length){
+    match = {cfg, done:true, stopped:true, t0:Date.now(), res:null, err:'no players', humans:0, ms:0};
+    lastDone = match;
+    return {error:'مفيش موبايل متوصل بالطاولة'};
+  }
+
+  /* الكراسي بتتقفل من غير فجوات: المحرك بيلعب 0..humans-1، والموبايل
+     بياخد رقمه من نفس الترتيب. أي كرسي برّه المجموعة بيتشال من اللوبي
+     عشان ما يفضلش شبح قاعد في نص الطاولة. */
+  const humans = live.length;
+  const oldReg = [...reg.entries()];
+  const dropped = oldReg.filter(([seat])=>live.indexOf(seat)<0);
+  reg.clear(); byToken.clear(); seatState.clear();
+  live.forEach((from,k)=>{
+    const r=oldReg.find(e=>e[0]===from)[1];
+    reg.set(k, Object.assign({}, r, {seat:k}));
+    byToken.set(r.token, k);
+    seatState.set(k, {away:false,left:false,awaySince:0,lastSeen:Date.now(),grace:null,autoT:null});
+  });
+  for(const [seat,r] of dropped){
+    cancelLobbyGrace(seat);
+    if(r.conn){ r.conn=null; send(r.conn,{t:'kicked', why:'not-in-match'}) }
+    if(dumpStream) dumpLine({ts:Date.now(), t:'seat', seat, ev:'freed', why:'not-in-match'});
+  }
+  for(const c of conns){
+    if(c.role==='controller'){
+      const k=(c.seat==null)?-1:live.indexOf(c.seat);
+      if(k<0){ if(c.seat!=null){ c.seat=null; send(c,{t:'kicked', why:'not-in-match'}) } continue }
+      c.seat=k;
+      const r=reg.get(k);
+      if(r){ r.conn=c; r.connected=true }
+      send(c,{t:'hello-ok', role:'controller', seat:k, name:(r&&r.name)||'', players:playersWanted, moved:1});
+    }else if(c.role==='table'&&Array.isArray(c.claim)&&c.claim.length){
+      c.claim=c.claim.map(s=>live.indexOf(s)).filter(k=>k>=0);
+    }
+  }
+  for(const g of lobbyGrace.values()) clearTimeout(g);
+  lobbyGrace.clear();
+
+  match = {cfg, done:false, stopped:false, t0:Date.now(), res:null, log:null, scores:null, humans};
   /* الأسماء جاية من الانضمام: الموبايل هو اللي كتبها */
   const seats=[];
   for(let i=0;i<players;i++){
@@ -361,6 +439,8 @@ async function startMatch(cfg){
   match.wire = Object.assign({}, wire);
   lastDone = match;
   broadcast({t:'end', res, err, ms:match.ms, scores:match.scores, log:match.log});
+  /* اللي قفل موبايله في نص الماتش: كرسيه بيتشال بعد ما الجيم يخلص */
+  for(const [seat,r] of reg) if(!r.connected) scheduleLobbyFree(seat,'after-match');
   return {ok:!err};
 }
 
@@ -385,6 +465,19 @@ async function startMatch(cfg){
     if(pathname==='/log'){const m=(match&&match.done)?match:(lastDone||match);
       return jout({res:m&&m.res,err:m&&m.err,ms:m&&m.ms,log:m&&m.log,scores:m&&m.scores,wire:m&&m.wire,seats:seatInfo()})}
     if(pathname==='/seats') return jout({players:playersWanted, seats:seatInfo(), join:joinUrl()});
+    /* الطاولة بتشيل كرسي قديم بإيدها من غير ما تعيد تشغيل السيرفر */
+    if(pathname==='/seat/clear'&&method==='POST'){
+      let b={};try{b=JSON.parse(bodyText||'{}')}catch(e){}
+      if(matchRunning()) return jout({error:'match running'},409);
+      const ok=freeSeat(b.seat|0,'table-clear');
+      return jout({ok, seats:seatInfo()});
+    }
+    if(pathname==='/reset'&&method==='POST'){
+      if(matchRunning()) return jout({error:'match running'},409);
+      const n=reg.size;
+      for(const seat of [...reg.keys()]) freeSeat(seat,'reset');
+      return jout({ok:true, cleared:n, seats:seatInfo()});
+    }
     if(pathname==='/join'&&method==='POST'){
       let b={};try{b=JSON.parse(bodyText||'{}')}catch(e){}
       const name=String(b.name||'').trim().slice(0,14);
@@ -399,6 +492,8 @@ async function startMatch(cfg){
       for(let i=0;i<playersWanted;i++) if(!reg.has(i)){seat=i;break}
       if(seat<0) return jout({error:'full',players:playersWanted},409);
       if(!name) return jout({error:'name'},400);
+      /* الجيم شغال: اللي جوه بيدخل بتوكنه، لكن لاعب جديد بيستنى الجولة الجاية */
+      if(matchRunning()) return jout({error:'running',players:playersWanted},409);
       token=randomBytes(16).toString('hex');
       reg.set(seat,{seat,token,name,connected:false,conn:null});
       byToken.set(token,seat);
@@ -433,6 +528,7 @@ function attachConn(conn){
         /* الكرسي بيرجع لصاحبه: نفس التوكن = نفس الكرسي */
         for(const c of conns){ if(c!==conn&&c.role==='controller'&&c.seat===seat){ c.seat=null; send(c,{t:'evicted'}) } }
         conn.seat=seat; r.conn=conn; r.connected=true;
+        cancelLobbyGrace(seat);
         const wasAway=markBack(seat);
         send(conn,{t:'hello-ok', role:'controller', seat, name:r.name, players:playersWanted, back:wasAway?1:0});
         send(conn,{t:'seats', players:playersWanted, seats:seatInfo()});
@@ -461,7 +557,11 @@ function attachConn(conn){
       send(conn,{t:'hello-ok', role:conn.role, seats:conn.claim});
       return;
     }
-    if(m.t==='lobby'){ playersWanted=Math.max(2,Math.min(6,(m.players|0)||playersWanted)); broadcastLobby(); return }
+    if(m.t==='lobby'){
+      playersWanted=Math.max(2,Math.min(6,(m.players|0)||playersWanted));
+      /* قلّلنا عدد الكراسي: اللي برّه العدد بيتشال */
+      if(!matchRunning()) for(const seat of [...reg.keys()]) if(seat>=playersWanted) freeSeat(seat,'players');
+      broadcastLobby(); return }
     if(m.t==='start'){ startMatch(m.cfg||{}).then(r=>send(conn,{t:'start-ok', r})); return }
     if(m.t==='act'){ settle(m.id,{kind:m.kind,arg:m.arg},conn); return }
     if(m.t==='ans'){ settle(m.id,m.v,conn); return }
@@ -481,6 +581,8 @@ function attachConn(conn){
       if(r&&r.conn===conn){ r.conn=null; r.connected=false }
       /* مش بنوقف الماتش: الكرسي بيعلّم غايب، والكمبيوتر بيلعبه لحد ما يرجع */
       markAway(conn.seat,'close');
+      /* بره الماتش مفيش كمبيوتر يكمّل: الكرسي بيتشال بعد مهلة قصيرة */
+      if(!matchRunning()) scheduleLobbyFree(conn.seat,'lobby-close');
       broadcastLobby();
     }
   };
